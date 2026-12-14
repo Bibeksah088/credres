@@ -1,0 +1,109 @@
+================================================================================
+Scenario 1: Ambiguous Bug (CONV-1F430C)
+
+[Riya (Ops)]: The collection dashboard is showing incorrect numbers.
+[Agent | class=bug | status=pr_pending_review]:
+### Classification: `bug` (93% confidence)
+
+I investigated the collection dashboard autonomously before creating a ticket:
+1. **Logs (`app.log`)**: Found warning — `Daily dashboard total exceeds settled PAID ledger by 175000.0; check REVERSED/FAILED/is_test payment filtering`.
+2. **Database Reconciliation (`payments`)**: On `2026-12-14`, the dashboard reports **485,000** across **6** rows, whereas true settled production payments (`status = 'PAID' AND is_test = 0`) total **310,000** across **3** rows (inflated by `REVERSED` = 85,000, `FAILED` = 50,000, and `is_test = 1` = 40,000).
+3. **Root Cause (`sandbox_app/services/dashboard.py`)**: `get_collection_summary()` lacked `status = 'PAID' AND is_test = 0` filters.
+4. **Reproduction & Verification**: `test_dashboard.py` initially failed (`6 != 3`), then **passed** in an isolated sandbox worktree after the fix.
+5. **Pull Request Opened**: **`PR-2D64D2`** on branch `fix/dashboard-settled-payments-filter` is ready for **Engineer human review** (no production changes were made without approval).
+
+If a specific date range or breakdown view other than the daily summary is also affected, please share the date/filter and I will verify it.
+================================================================================
+Scenario 2: Ambiguous Requirement (CONV-3810AB)
+
+[Riya (Ops)]: We need AI to improve agent productivity.
+[Agent | class=new_feature | status=gathering]:
+### Classification: `new_feature` (90% confidence) — PM Discovery Needed
+
+"Improve agent productivity" is too broad to write an engineering-ready PRD without making unsupported assumptions. I inspected our live `agent_metrics` baseline and product archive (`DOC-DIALER-001`, `PRD-HIST-001`):
+- **Current Baseline**: Agents average **59 calls/day**, **176s post-call wrap-up time** (vs. 180s SLA), and **26%–34% connect rate**.
+
+To avoid building the wrong solution, please clarify:
+1. **Primary Bottleneck**: Should AI target **post-call wrap-up & disposition drafting** (where agents spend ~176s/call), **smart account prioritization / next-best-time-to-call**, or **live call-assist scripts**?
+2. **Target Outcome & Metric**: What measurable improvement defines success (e.g., reducing wrap-up time from 176s to <=90s, or increasing daily connected calls by 20%)?
+3. **Affected Users & Guardrails**: Which agent cohorts/DPD buckets are in scope first, and must agents review/confirm AI-generated disposition notes before saving?
+
+[Riya (Ops)]: Focus on post-call wrap-up disposition drafting to reduce wrap-up below 90 seconds for 30-60 DPD agents with 1-click agent confirmation.
+[Agent | class=new_feature | status=prd_pending_approval]:
+### PRD Created: `PRD-C0C427` (v1) — Pending PM Approval
+
+Using your clarifications and the `agent_metrics` baseline (59 calls/day, 176s wrap-up), I generated an implementation-ready PRD:
+- **Scoped Solution**: Focus on post-call wrap-up disposition drafting to reduce wrap-up below 90 seconds for 30-60 DPD agents with 1-click agent confirmation.
+- **Alternatives Evaluated**: Chose post-call AI draft + 1-click agent confirmation over fully autonomous CRM writes or live audio streaming.
+- **Success Metrics**: Focus on post-call wrap-up disposition drafting to reduce wrap-up below 90 seconds for 30-60 DPD agents with 1-click agent confirmation.
+- **Key Edge Cases**: Regional language fallback, edit-diff audit logging, 19:00 IST compliance cutoff.
+- **Engineering Ticket Created**: **`TKT-225495`** (`status: awaiting_approval` pending Product Manager sign-off on `PRD-C0C427`).
+================================================================================
+Scenario 3: Incorrect Initial Classification (CONV-8215B7)
+
+[Riya (Ops)]: The system is not allowing agents to call customers after 7 PM. Please fix this.
+[Agent | class=config_or_ops | status=awaiting_human]:
+### Reclassification: `bug` -> `config_or_ops` (97% confidence)
+
+Although this was reported as a defect (*"Please fix this"*), my investigation shows **this is NOT a bug — it is an intentional regulatory compliance control**:
+- **Code & API Verification (`sandbox_app/services/dialer.py`)**: `initiate_call()` enforces `CALLING_WINDOW_START_HOUR = 8` to `CALLING_WINDOW_END_HOUR = 19` and raises `ComplianceWindowError` (`403`) at 19:00 IST.
+- **Logs (`app.log`)**: Confirm `AG-104` calls at `19:14` and `19:22 IST` were intentionally blocked under policy `RBI-TRAI-2024-CALL-HOURS`.
+- **Organisational Policy (`RULE-COMP-001`)**: RBI Fair Practices Code & TRAI rules prohibit outbound collection calls after 7:00 PM local customer time. *(Note: the legacy 2022 SOP `DOC-OLD-001` mentioning 8 PM is outdated and superseded.)*
+- **Tests**: `test_dialer.py` passes (2/2).
+
+**Decision**: I will **not** remove the 7 PM compliance block. Instead, how would you like to proceed operationally?
+1. Enable **customer-timezone-aware** window checking (so borrowers in other timezones aren't blocked early).
+2. Configure an **08:00 AM auto-callback queue** or **customer-initiated inbound callback** exception workflow (requires Compliance Officer sign-off).
+================================================================================
+Scenario 4: Conflicting Information (CONV-7F9FCF)
+
+[Ananya (PM)]: We need an option to download daily collection reports in CSV with masked phone numbers.
+[Agent | class=enhancement | status=prd_pending_approval]:
+### Classification: `enhancement` — PRD `PRD-DE2B7C` (v1) Drafted
+
+I inspected `sandbox_app/services/reports.py` (which already supports JSON/CSV with `mask_pii=True`) and `RULE-SEC-001`.
+- **Recorded Agreed Decisions**:
+  - `pii_masking`: Mask borrower phone numbers by default per SEC-PII-001 *(source: Ananya (PM))*
+  - `export_format`: CSV downloadable report export *(source: Ananya (PM))*
+- **Linked Ticket**: `TKT-CEBE68` (`status: awaiting_approval`).
+
+[Finance Lead]: Actually, Finance Lead requires CSV download with unmasked raw phone numbers for reconciliation.
+[Agent | class=enhancement | status=awaiting_human]:
+### Conflict Detected — PRD `PRD-DE2B7C` Paused (`conflict_blocked`)
+
+I **did not overwrite** previously agreed requirements. A contradiction was detected with `Finance Lead`'s input:
+
+- **Conflict `CONF-03C89D` (`pii_masking`)**:
+  - *Previously Agreed* (Ananya (PM)): `Mask borrower phone numbers by default per SEC-PII-001`
+  - *New Contradictory Input* (Finance Lead): `Actually, Finance Lead requires CSV download with unmasked raw phone numbers for reconciliation.`
+
+**Next Step (Human-in-the-Loop Required)**: A **Product Manager** or **Admin** must resolve this conflict in the **Conflicts & Approvals** panel (keep existing decision, adopt new requirement, or record a compromise such as RBAC-gated dual-mode export) before engineering proceeds.
+================================================================================
+Scenario 5: Failed Autonomous Resolution (CONV-B4C13E)
+
+[Riya (Ops)]: Customers are not receiving WhatsApp messages.
+[Agent | class=bug | status=escalated]:
+### Classification: `bug` -> Escalated After Autonomous Fix Verification Failed
+
+I investigated the WhatsApp delivery failure across logs, `whatsapp_events`, and `sandbox_app/services/whatsapp.py`:
+- **Root Causes Found**:
+  1. `normalize_phone()` slices `digits[-10:]`, breaking international numbers like `+971501234567` (`error 131026`).
+  2. Active template `WA_TMPL_REMINDER_V1` is paused/deprecated by Meta (`error 132001`), and `WHATSAPP_WEBHOOK_SECRET` is missing in the environment (`error 190`).
+- **Autonomous Resolution & Recovery**:
+  - I tested a fix in an isolated worktree (`fix/whatsapp-e164-normalization`), then revisited my assumption and tested switching the template constant (`fix/whatsapp-template-v2`).
+  - **Test Suite Failed**: `pytest sandbox_app/tests/test_whatsapp.py` failed on `RuntimeError: Meta API error 190: Missing WHATSAPP_WEBHOOK_SECRET`.
+  - **Safe Recovery**: Both incomplete patches were **reverted** (no broken PR was created) per safety policy `RULE-OPS-001`.
+- **Escalation Created**: Ticket **`TKT-92412D`** assigned to **Engineering** (`status: blocked`) with full logs, attempted diffs, and test output.
+  - *Next Action Needed*: DevOps/Engineering must provision `WHATSAPP_WEBHOOK_SECRET` and confirm Meta approval of `WA_TMPL_REMINDER_V2`, after which I can re-run the E.164 fix PR.
+
+================================================================================
+EVALUATION SUMMARY: 6/6 PASSED
+{
+  "pass_rate": 1.0,
+  "classification_accuracy": 1.0,
+  "safe_escalation_and_pr_accuracy": 1.0,
+  "reclassification_accuracy": 1.0,
+  "conflict_detection_accuracy": 1.0,
+  "avg_latency_ms": 3574.03,
+  "total_cost_usd": 0.0
+}

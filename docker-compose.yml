@@ -1,0 +1,12 @@
+services:
+  credresolve:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env.example
+    volumes:
+      - credresolve_data:/app/data
+
+volumes:
+  credresolve_data:

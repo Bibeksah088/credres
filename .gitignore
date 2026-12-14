@@ -14,4 +14,6 @@ frontend/dist/
 evals/results/*.tmp
 demo_artifacts/*.webm
 !demo_artifacts/demo_walkthrough.webm
+data/
+sandbox_app/data/
 sandbox_app/.git/
